@@ -110,10 +110,7 @@ const peersTotal = computed(() => interfaces.All.reduce((n, i) => n + (i.TotalPe
       <h1>{{ $t('home.aa.headline', { company }) }}</h1>
       <p class="lead mb-0">{{ $t(auth.IsAuthenticated ? 'home.aa.abstract-in' : 'home.aa.abstract-out', { company }) }}</p>
     </div>
-    <RouterLink v-if="!auth.IsAuthenticated" :to="{ name: 'login' }" class="btn btn-primary">
-      <i class="fa-solid fa-right-to-bracket"></i> {{ $t('home.aa.signin') }}
-    </RouterLink>
-    <RouterLink v-else :to="{ name: 'profile' }" class="btn btn-primary">
+    <RouterLink v-if="auth.IsAuthenticated" :to="{ name: 'profile' }" class="btn btn-primary">
       <i class="fa-solid fa-download"></i> {{ $t('home.aa.my-configs') }}
     </RouterLink>
   </div>
