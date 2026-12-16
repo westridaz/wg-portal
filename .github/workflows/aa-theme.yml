@@ -49,7 +49,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}.tar.gz" \
-            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-            --title "AdGuard Admin theme $GITHUB_REF_NAME" \
-            --notes "Themed frontend for WireGuard Portal. Install steps: see THEME.md."
+          # A release made in the GitHub UI already exists: just attach the build to it.
+          if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}.tar.gz" \
+              --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}.tar.gz" \
+              --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --title "AdGuard Admin theme $GITHUB_REF_NAME" \
+              --notes "Themed frontend for WireGuard Portal. Install steps: see THEME.md."
+          fi
