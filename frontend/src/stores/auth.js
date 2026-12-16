@@ -127,8 +127,8 @@ export const authStore = defineStore('auth',{
                 type: "warn",
             })
 
-
-            await router.push('/login')
+            // AdGuard Admin theme: land on the public home page after logout
+            await router.push('/')
         },
         async RegisterWebAuthn() {
             // check if the browser supports WebAuthn
