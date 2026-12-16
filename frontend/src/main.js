@@ -12,6 +12,7 @@ import Notifications from '@kyvg/vue3-notification'
 import "@/assets/custom.scss";
 import "bootstrap";
 import "./assets/base.css";
+import "./assets/aa-theme.css";
 
 // Fonts
 import "@fortawesome/fontawesome-free/js/all.js"

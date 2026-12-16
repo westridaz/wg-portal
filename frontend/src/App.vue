@@ -1,5 +1,5 @@
 <script setup>
-import { RouterLink, RouterView } from 'vue-router';
+import { RouterLink, RouterView, useRoute } from 'vue-router';
 import {computed, getCurrentInstance, nextTick, onMounted, ref} from "vue";
 import { authStore } from "./stores/auth";
 import { securityStore } from "./stores/security";
@@ -12,6 +12,8 @@ const sec = securityStore()
 const settings = settingsStore()
 
 const currentTheme = ref("auto")
+const route = useRoute()
+const navOpen = ref(false)
 
 onMounted(async () => {
   console.log("Starting WireGuard Portal frontend...");
@@ -56,10 +58,10 @@ const switchTheme = function (theme) {
   }
 
   currentTheme.value = theme;
+  localStorage.setItem('wgTheme', theme);
 
   if (document.documentElement.getAttribute('data-bs-theme') !== bsTheme) {
     console.log("Switching theme to " + theme + " (" + bsTheme + ")");
-    localStorage.setItem('wgTheme', theme);
     document.documentElement.setAttribute('data-bs-theme', bsTheme);
   }
 }
@@ -101,150 +103,148 @@ const userDisplayName = computed(() => {
     }
   }
 
-  // pad string to 20 characters so that the menu is always the same size on desktop
-  if (displayName.length < 20 && window.innerWidth > 992) {
-    displayName = displayName.padStart(20, "\u00A0");
-  }
   return displayName;
 })
+
+const userInitial = computed(() => {
+  const name = userDisplayName.value.trim();
+  return name ? name.charAt(0) : "?";
+})
+
+// page title in the header breadcrumb, taken from the menu labels
+const routeTitleKeys = {
+  home: 'menu.home',
+  login: 'menu.login',
+  interfaces: 'menu.interfaces',
+  users: 'menu.users',
+  profile: 'menu.profile',
+  settings: 'menu.settings',
+  audit: 'menu.audit',
+  'key-generator': 'menu.keygen',
+  'ip-calculator': 'menu.calculator',
+}
+const routeTitleKey = computed(() => routeTitleKeys[route.name] || null)
+
+// follow the system theme live while "auto" is selected
+if (window.matchMedia) {
+  window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => {
+    if (currentTheme.value === 'auto') {
+      document.documentElement.setAttribute('data-bs-theme',
+        window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    }
+  });
+}
 </script>
 
 <template>
   <notifications :duration="3000" :ignore-duplicates="true" position="top right" />
 
-  <nav class="navbar navbar-expand-lg navbar-dark bg-primary">
-    <div class="container-fluid">
-      <RouterLink class="navbar-brand" :to="{ name: 'home' }"><img :alt="companyName" :src="webBasePath + '/img/header-logo.png'" /></RouterLink>
-      <button aria-controls="navbarColor01" aria-expanded="false" aria-label="Toggle navigation" class="navbar-toggler"
-        data-bs-target="#navbarTop" data-bs-toggle="collapse" type="button">
-        <span class="navbar-toggler-icon"></span>
+  <div class="aa-layout" :class="{ 'nav-open': navOpen }">
+    <!-- Mobile top bar -->
+    <div class="aa-mobile-top">
+      <button class="aa-hamburger" type="button" aria-label="Toggle navigation" @click="navOpen = !navOpen">
+        <i class="fa-solid fa-bars"></i>
       </button>
+      <span class="aa-brand-icon"><i class="fa-solid fa-shield-halved"></i></span>
+      <span>{{ companyName }}</span>
+    </div>
+    <div class="aa-overlay" @click="navOpen = false"></div>
 
-      <div id="navbarTop" class="collapse navbar-collapse">
-        <ul class="navbar-nav me-auto">
-          <li class="nav-item">
-            <RouterLink :to="{ name: 'home' }" class="nav-link">{{ $t('menu.home') }}</RouterLink>
-          </li>
-          <li v-if="auth.IsAuthenticated && auth.IsAdmin" class="nav-item">
-            <RouterLink :to="{ name: 'interfaces' }" class="nav-link">{{ $t('menu.interfaces') }}</RouterLink>
-          </li>
-          <li v-if="auth.IsAuthenticated && auth.IsAdmin" class="nav-item">
-            <RouterLink :to="{ name: 'users' }" class="nav-link">{{ $t('menu.users') }}</RouterLink>
-          </li>
-          <li class="nav-item">
-            <RouterLink :to="{ name: 'key-generator' }" class="nav-link">{{ $t('menu.keygen') }}</RouterLink>
-          </li>
-          <li class="nav-item">
-            <RouterLink :to="{ name: 'ip-calculator' }" class="nav-link">{{ $t('menu.calculator') }}</RouterLink>
-          </li>
-        </ul>
+    <!-- Sidebar -->
+    <aside class="aa-sidebar" @click="(e) => { if (e.target.closest('a.aa-nav-item')) navOpen = false }">
+      <RouterLink class="aa-brand" :to="{ name: 'home' }">
+        <span class="aa-brand-icon"><i class="fa-solid fa-shield-halved"></i></span>
+        <span class="aa-brand-text">
+          <span class="aa-brand-name">{{ companyName }}</span>
+          <span class="aa-brand-sub">WireGuard VPN portal</span>
+        </span>
+      </RouterLink>
 
-        <div class="navbar-nav d-flex justify-content-end">
-          <div v-if="auth.IsAuthenticated" class="nav-item dropdown">
-            <a aria-expanded="false" aria-haspopup="true" class="nav-link dropdown-toggle" data-bs-toggle="dropdown"
-              href="#" role="button">{{ userDisplayName }}</a>
-            <div class="dropdown-menu">
-              <RouterLink :to="{ name: 'profile' }" class="dropdown-item"><i class="fas fa-user"></i> {{ $t('menu.profile') }}</RouterLink>
-              <RouterLink :to="{ name: 'settings' }" class="dropdown-item" v-if="auth.IsAdmin || !settings.Setting('ApiAdminOnly') || settings.Setting('WebAuthnEnabled')"><i class="fas fa-gears"></i> {{ $t('menu.settings') }}</RouterLink>
-              <RouterLink :to="{ name: 'audit' }" class="dropdown-item" v-if="auth.IsAdmin"><i class="fas fa-file-shield"></i> {{ $t('menu.audit') }}</RouterLink>
-              <div class="dropdown-divider"></div>
-              <a class="dropdown-item" href="#" @click.prevent="auth.Logout"><i class="fas fa-sign-out-alt"></i> {{ $t('menu.logout') }}</a>
-            </div>
-          </div>
-          <div v-if="!auth.IsAuthenticated" class="nav-item">
-            <RouterLink :to="{ name: 'login' }" class="nav-link"><i class="fas fa-sign-in-alt fa-sm fa-fw me-2"></i>{{ $t('menu.login') }}</RouterLink>
-          </div>
-          <div class="nav-item dropdown" :key="currentTheme">
-            <a class="nav-link dropdown-toggle d-flex align-items-center" href="#" id="theme-menu" aria-expanded="false" data-bs-toggle="dropdown" data-bs-display="static" aria-label="Toggle theme">
-              <i class="fa-solid fa-circle-half-stroke"></i>
-              <span class="d-lg-none ms-2">Toggle theme</span>
-            </a>
-            <ul class="dropdown-menu dropdown-menu-end">
-              <li>
-                <button type="button" class="dropdown-item d-flex align-items-center" @click.prevent="switchTheme('auto')" aria-pressed="false">
-                  <i class="fa-solid fa-circle-half-stroke"></i><span class="ms-2">System</span><i class="fa-solid fa-check ms-5" :class="{invisible:currentTheme!=='auto'}"></i>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="dropdown-item d-flex align-items-center" @click.prevent="switchTheme('light')" aria-pressed="false">
-                  <i class="fa-solid fa-sun"></i><span class="ms-2">Light</span><i class="fa-solid fa-check ms-5" :class="{invisible:currentTheme!=='light'}"></i>
-                </button>
-              </li>
-              <li>
-                <button type="button" class="dropdown-item d-flex align-items-center" @click.prevent="switchTheme('dark')" aria-pressed="true">
-                  <i class="fa-solid fa-moon"></i><span class="ms-2">Dark</span><i class="fa-solid fa-check ms-5" :class="{invisible:currentTheme!=='dark'}"></i>
-                </button>
-              </li>
-            </ul>
+      <nav class="aa-nav">
+        <RouterLink :to="{ name: 'home' }" class="aa-nav-item"><i class="fa-solid fa-house aa-nav-icon"></i>{{ $t('menu.home') }}</RouterLink>
+        <RouterLink v-if="auth.IsAuthenticated && auth.IsAdmin" :to="{ name: 'interfaces' }" class="aa-nav-item"><i class="fa-solid fa-network-wired aa-nav-icon"></i>{{ $t('menu.interfaces') }}</RouterLink>
+        <RouterLink v-if="auth.IsAuthenticated && auth.IsAdmin" :to="{ name: 'users' }" class="aa-nav-item"><i class="fa-solid fa-users aa-nav-icon"></i>{{ $t('menu.users') }}</RouterLink>
+        <RouterLink :to="{ name: 'key-generator' }" class="aa-nav-item"><i class="fa-solid fa-key aa-nav-icon"></i>{{ $t('menu.keygen') }}</RouterLink>
+        <RouterLink :to="{ name: 'ip-calculator' }" class="aa-nav-item"><i class="fa-solid fa-calculator aa-nav-icon"></i>{{ $t('menu.calculator') }}</RouterLink>
+
+        <template v-if="auth.IsAuthenticated">
+          <div class="aa-nav-sep"></div>
+          <RouterLink :to="{ name: 'profile' }" class="aa-nav-item"><i class="fa-solid fa-user aa-nav-icon"></i>{{ $t('menu.profile') }}</RouterLink>
+          <RouterLink v-if="auth.IsAdmin || !settings.Setting('ApiAdminOnly') || settings.Setting('WebAuthnEnabled')" :to="{ name: 'settings' }" class="aa-nav-item"><i class="fa-solid fa-gears aa-nav-icon"></i>{{ $t('menu.settings') }}</RouterLink>
+          <RouterLink v-if="auth.IsAdmin" :to="{ name: 'audit' }" class="aa-nav-item"><i class="fa-solid fa-file-shield aa-nav-icon"></i>{{ $t('menu.audit') }}</RouterLink>
+        </template>
+      </nav>
+
+      <div class="aa-sidebar-footer">
+        <div v-if="auth.IsAuthenticated" class="dropup">
+          <button class="aa-user-card" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+            <span class="aa-avatar">{{ userInitial }}</span>
+            <span class="aa-user-text">
+              <span class="aa-user-name">{{ userDisplayName }}</span>
+              <span class="aa-user-role">{{ auth.IsAdmin ? 'Admin' : 'User' }}</span>
+            </span>
+            <i class="fa-solid fa-chevron-up aa-chev"></i>
+          </button>
+          <div class="dropdown-menu">
+            <RouterLink :to="{ name: 'profile' }" class="dropdown-item"><i class="fas fa-user"></i> {{ $t('menu.profile') }}</RouterLink>
+            <div class="dropdown-divider"></div>
+            <a class="dropdown-item" href="#" @click.prevent="auth.Logout"><i class="fas fa-sign-out-alt"></i> {{ $t('menu.logout') }}</a>
           </div>
         </div>
+        <RouterLink v-else :to="{ name: 'login' }" class="aa-user-card">
+          <span class="aa-avatar"><i class="fa-solid fa-right-to-bracket"></i></span>
+          <span class="aa-user-text"><span class="aa-user-name">{{ $t('menu.login') }}</span></span>
+        </RouterLink>
       </div>
-    </div>
-  </nav>
+    </aside>
 
-  <div class="container mt-5 flex-shrink-0">
-    <RouterView />
+    <!-- Main column -->
+    <main class="aa-main">
+      <header class="aa-top">
+        <div class="aa-crumbs">
+          <span class="aa-crumb-root">{{ companyName }}</span>
+          <template v-if="routeTitleKey">
+            <i class="fa-solid fa-chevron-right fa-xs"></i>
+            <span class="aa-crumb-current">{{ $t(routeTitleKey) }}</span>
+          </template>
+        </div>
+
+        <div class="aa-tools">
+          <div class="aa-seg" role="group" aria-label="Theme">
+            <button type="button" class="aa-seg-btn" :class="{ on: currentTheme === 'auto' }" title="System" aria-label="System theme" @click="switchTheme('auto')"><i class="fa-solid fa-circle-half-stroke"></i></button>
+            <button type="button" class="aa-seg-btn" :class="{ on: currentTheme === 'light' }" title="Light" aria-label="Light theme" @click="switchTheme('light')"><i class="fa-solid fa-sun"></i></button>
+            <button type="button" class="aa-seg-btn" :class="{ on: currentTheme === 'dark' }" title="Dark" aria-label="Dark theme" @click="switchTheme('dark')"><i class="fa-solid fa-moon"></i></button>
+          </div>
+
+          <div class="dropdown">
+            <button class="aa-tool-btn" type="button" data-bs-toggle="dropdown" aria-expanded="false" :aria-label="$t('menu.lang')">
+              <span :class="languageFlag" class="fi"></span>
+              <span>{{ $i18n.locale.toUpperCase() }}</span>
+            </button>
+            <div class="dropdown-menu dropdown-menu-end">
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('de')"><span class="fi fi-de"></span> Deutsch</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('en')"><span class="fi fi-us"></span> English</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('es')"><span class="fi fi-es"></span> Español</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('fr')"><span class="fi fi-fr"></span> Français</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('ko')"><span class="fi fi-kr"></span> 한국어</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('pt')"><span class="fi fi-pt"></span> Português</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('ru')"><span class="fi fi-ru"></span> Русский</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('uk')"><span class="fi fi-ua"></span> Українська</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('vi')"><span class="fi fi-vi"></span> Tiếng Việt</a>
+              <a class="dropdown-item" href="#" @click.prevent="switchLanguage('zh')"><span class="fi fi-cn"></span> 中文</a>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <div class="aa-content">
+        <RouterView />
+      </div>
+
+      <footer class="aa-footer">
+        <span>Copyright © {{ companyName }} {{ currentYear }}</span>
+        <span v-if="auth.IsAuthenticated">WireGuard Portal {{ wgVersion }}</span>
+      </footer>
+    </main>
   </div>
-
-  <footer class="page-footer mt-auto">
-    <div class="container mt-5">
-      <div class="row align-items-center">
-        <div class="col-6">Copyright © {{ companyName }} {{ currentYear }} <span v-if="auth.IsAuthenticated"> - version {{ wgVersion }}</span></div>
-        <div class="col-6 text-end">
-          <div :aria-label="$t('menu.lang')" class="btn-group" role="group">
-            <div class="btn-group" role="group">
-              <button aria-expanded="false" aria-haspopup="true" class="btn flag-button pe-0"
-                data-bs-toggle="dropdown" type="button"><span :class="languageFlag" class="fi"></span></button>
-              <div aria-labelledby="btnGroupDrop3" class="dropdown-menu" style="">
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('de')"><span class="fi fi-de"></span> Deutsch</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('en')"><span class="fi fi-us"></span> English</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('fr')"><span class="fi fi-fr"></span> Français</a>
-  	          	<a class="dropdown-item" href="#" @click.prevent="switchLanguage('ko')"><span class="fi fi-kr"></span> 한국어</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('pt')"><span class="fi fi-pt"></span> Português</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('ru')"><span class="fi fi-ru"></span> Русский</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('uk')"><span class="fi fi-ua"></span> Українська</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('vi')"><span class="fi fi-vi"></span> Tiếng Việt</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('zh')"><span class="fi fi-cn"></span> 中文</a>
-                <a class="dropdown-item" href="#" @click.prevent="switchLanguage('es')"><span class="fi fi-es"></span> Español</a>
-                
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </footer>
 </template>
-
-<style>
-.flag-button:active,.flag-button:hover,.flag-button:focus,.flag-button:checked,.flag-button:disabled,.flag-button:not(:disabled) {
-  border: 1px solid transparent!important;
-}
-[data-bs-theme=dark] .form-select {
-  color: #0c0c0c!important;
-  background-color: #c1c1c1!important;
-  --bs-form-select-bg-img: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3e%3cpath fill='none' stroke='%23343a40' stroke-linecap='round' stroke-linejoin='round' stroke-width='2' d='m2 5 6 6 6-6'/%3e%3c/svg%3e")!important;
-}
-[data-bs-theme=dark] .form-control {
-  color: #0c0c0c!important;
-  background-color: #c1c1c1!important;
-}
-[data-bs-theme=dark] .form-control:focus {
-  color: #0c0c0c!important;
-  background-color: #c1c1c1!important;
-}
-[data-bs-theme=dark] .badge.bg-light {
-  --bs-bg-opacity: 1;
-  background-color: rgba(var(--bs-dark-rgb), var(--bs-bg-opacity)) !important;
-  color: var(--bs-badge-color)!important;
-}
-[data-bs-theme=dark] span.input-group-text {
-  --bs-bg-opacity: 1;
-  background-color: rgba(var(--bs-dark-rgb), var(--bs-bg-opacity)) !important;
-  color: var(--bs-badge-color)!important;
-}
-
-[data-bs-theme=dark] .navbar-dark, .navbar {
-  background-color: #000 !important;
-}
-</style>

@@ -1,20 +1,95 @@
-// disable external web fonts
-$web-font-path: false;
+// AdGuard Admin look for WireGuard Portal.
+// Plain Bootstrap 5.3, themed with the same tokens as westridaz/aa (frontend/src/style.css).
+// Light and dark both come from Bootstrap's own color modes (data-bs-theme on <html>).
 
-@import "bootswatch/dist/lux/variables";
+// ---- Light tokens (aa :root) ----
+$green:        #3faa63;
+$green-dark:   #1f7a45;
+$red:          #d64a41;
+$orange:       #b97d0b;
+$yellow:       #b97d0b;
+$blue:         #3f82cc;
+
+$primary:      #1f7a45;
+$secondary:    #566678;
+$success:      #1f7a45;
+$info:         #3f82cc;
+$warning:      #b97d0b;
+$danger:       #d64a41;
+$light:        #f0f2f4;
+$dark:         #0f1a26;
+
+$body-bg:                 #f1f4f8;
+$body-color:              #0f1a26;
+$body-secondary-color:    #566678;
+$body-tertiary-bg:        #f3f6fa;
+$border-color:            #dde4ec;
+$link-color:              #1f7a45;
+$link-decoration:         none;
+$link-hover-decoration:   none;
+$min-contrast-ratio:      4.5;
+
+// ---- Dark tokens (aa [data-theme=dark]) ----
+$body-bg-dark:              #0a0f18;
+$body-color-dark:           #e7edf5;
+$body-secondary-color-dark: #8797ab;
+$body-secondary-bg-dark:    #111a27;
+$body-tertiary-bg-dark:     #162233;
+$body-emphasis-color-dark:  #e7edf5;
+$border-color-dark:         #1f2c3d;
+$link-color-dark:           #6fdc98;
+$link-hover-color-dark:     #7be0a1;
+
+// ---- Type, shape ----
+$font-family-sans-serif: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+$font-family-monospace:  ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+$font-size-base:         .875rem;
+$headings-font-weight:   700;
+$headings-margin-bottom: .75rem;
+$lead-font-weight:       400;
+
+$border-radius:     10px;
+$border-radius-sm:  8px;
+$border-radius-lg:  16px;
+$border-radius-xl:  16px;
+$border-radius-pill: 20px;
+
+$enable-shadows:   false;
+$enable-gradients: false;
+
+$btn-font-weight:          500;
+$btn-padding-y:            .5rem;
+$btn-padding-x:            1rem;
+$btn-padding-y-sm:         .3rem;
+$btn-padding-x-sm:         .65rem;
+$input-btn-focus-width:    .2rem;
+$input-btn-focus-color-opacity: .2;
+
+$card-border-color:   $border-color;
+$card-border-radius:  16px;
+$card-cap-bg:         transparent;
+$card-cap-padding-y:  1rem;
+$card-cap-padding-x:  1.25rem;
+$card-spacer-y:       1.25rem;
+$card-spacer-x:       1.25rem;
+
+$table-cell-padding-y:    .8rem;
+$table-cell-padding-x:    1rem;
+$table-cell-padding-y-sm: .35rem;
+$table-cell-padding-x-sm: .5rem;
+$table-th-font-weight:    600;
+$table-border-color:      $border-color;
+
+$badge-font-size:     .75rem;
+$badge-font-weight:   600;
+$badge-padding-y:     .3em;
+$badge-padding-x:     .8em;
+
+$modal-content-border-radius: 16px;
+$dropdown-border-radius:      14px;
+$dropdown-padding-x:          .5rem;
+$dropdown-item-padding-y:     .5rem;
+$dropdown-item-padding-x:     .65rem;
+$nav-link-font-weight:        500;
+
 @import "bootstrap/scss/bootstrap";
-@import "bootswatch/dist/lux/bootswatch";
-
-// fix strange border width bug in bootswatch 5.3
-:root {
-    --bs-border-width: 1px;
-}
-
-// for future use, once bootswatch supports @use
-/*
-@use "bootswatch/dist/lux/_variables.scss" as lux-vars with (
-  $web-font-path: false
-);
-@use "bootstrap/scss/bootstrap" as bs;
-@use "bootswatch/dist/lux/_bootswatch.scss" as lux-theme;
-*/
