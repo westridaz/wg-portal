@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, ref } from "vue";
+import { computed, onUnmounted, ref, watch } from "vue";
 import { RouterLink } from "vue-router";
 import { authStore } from "@/stores/auth";
 import { profileStore } from "@/stores/profile";
@@ -76,14 +76,18 @@ const chart = computed(() => {
   }
 })
 const publicUpdated = computed(() => publicStatus.value ? new Date(publicStatus.value.UpdatedAt).toLocaleTimeString() : '')
-onUnmounted(() => { if (publicTimer) clearInterval(publicTimer) })
+function stopPublic() {
+  if (publicTimer) clearInterval(publicTimer)
+  publicTimer = null
+}
+async function startPublic() {
+  stopPublic()
+  await loadPublicStatus()
+  publicTimer = setInterval(loadPublicStatus, 30000)
+}
 
-onMounted(async () => {
-  if (!auth.IsAuthenticated) {
-    await loadPublicStatus()
-    publicTimer = setInterval(loadPublicStatus, 30000)
-    return
-  }
+async function loadSignedIn() {
+  loaded.value = false
   try {
     await profile.LoadPeers()
     await profile.LoadStats()
@@ -105,7 +109,20 @@ onMounted(async () => {
     fleetConnected.value = anyStats ? connected : null
   }
   loaded.value = true
-})
+}
+
+// follow the sign-in state, not just the first mount: after logout (or login)
+// the page can stay open, so switch between the public and the personal view live
+watch(() => auth.IsAuthenticated, (signedIn) => {
+  if (signedIn) {
+    stopPublic()
+    loadSignedIn()
+  } else {
+    startPublic()
+  }
+}, { immediate: true })
+
+onUnmounted(stopPublic)
 
 // --- your own devices ---
 const myPeers = computed(() => profile.Peers || [])
