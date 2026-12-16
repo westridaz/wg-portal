@@ -111,8 +111,6 @@
       "public-ok": "All systems operational",
       "public-down": "VPN service unavailable",
       "public-updated": "Updated {time}",
-      "public-up": "Up",
-      "public-down-short": "Down",
       "public-service": "VPN service",
       "public-interfaces": "Interfaces online",
       "public-connected": "Devices connected now",
@@ -122,7 +120,20 @@
       "unit-hour": "hour",
       "unit-hours": "hours",
       "unit-day": "day",
-      "unit-days": "days"
+      "unit-days": "days",
+      "public-traffic": "Data through the VPN (24 h)",
+      "public-to-devices": "Sent to devices",
+      "public-from-devices": "Received from devices",
+      "public-last-activity": "Last VPN activity",
+      "public-latency": "Your latency to the portal",
+      "just-now": "Just now",
+      "ago": "{n} {unit} ago",
+      "chart-title": "Connected devices, last 24 hours",
+      "chart-peak": "Peak: {n}",
+      "chart-collecting": "Collecting data… the chart appears about 10 minutes after the service starts.",
+      "chart-24h-ago": "24 hours ago",
+      "chart-since": "Since {time} (service restart)",
+      "chart-now": "Now"
     }
   },
   "interfaces": {

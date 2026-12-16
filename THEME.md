@@ -8,8 +8,13 @@ Two ways to install it:
 
 - **Full binary (recommended):** `wg-portal-aa-linux-amd64` / `-arm64`. Official v2.3.1 server plus one
   addition: a public status endpoint (`GET /api/v0/public/status`) that the home page shows to visitors who
-  are not signed in. It shares totals only: service up, interfaces up, devices connected, time since restart.
+  are not signed in. It shares totals only: service UP/DOWN (checks the real network interface), interfaces up,
+  devices connected, time since restart, data through the VPN and connected devices over the last 24 hours
+  (sampled every 5 minutes, kept in memory, restarts with the service), and the newest handshake time.
   No names, IPs or users. Switch it off with the environment variable `WG_PORTAL_PUBLIC_STATUS=false`.
+
+  **Announcement banner:** put text in `announcement.txt` next to your `config.yml` (or point
+  `WG_PORTAL_ANNOUNCEMENT_FILE` at another file). It shows within 15 seconds, no restart. Empty the file to hide it.
 - **Frontend only:** the `.tar.gz`, used with `web.frontend_filepath` on the official binary. Everything
   except the public status block (which then simply stays hidden).
 

@@ -21,14 +21,20 @@ const loaded = ref(false)
 // --- public status (fork server only; hidden when the endpoint is missing) ---
 const publicStatus = ref(null)
 let publicTimer = null
+// latency: browser-measured round trip to the portal, best of the last 3 checks
+const latencies = ref([])
 async function loadPublicStatus() {
   try {
-    const res = await fetch(`${WGPORTAL_BACKEND_BASE_URL}/public/status`, { credentials: 'same-origin' })
+    const t0 = performance.now()
+    const res = await fetch(`${WGPORTAL_BACKEND_BASE_URL}/public/status`, { credentials: 'same-origin', cache: 'no-store' })
+    const ms = performance.now() - t0
     publicStatus.value = res.ok ? await res.json() : null
+    if (res.ok) latencies.value = [...latencies.value.slice(-2), ms]
   } catch (e) {
     publicStatus.value = null
   }
 }
+const latency = computed(() => latencies.value.length ? Math.round(Math.min(...latencies.value)) : null)
 function since(ts) {
   const secs = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000)
   const days = Math.floor(secs / 86400)
@@ -39,6 +45,36 @@ function since(ts) {
   return { n: mins, unit: mins === 1 ? 'minute' : 'minutes' }
 }
 const publicUptime = computed(() => publicStatus.value ? since(publicStatus.value.StartedAt) : null)
+const lastActivity = computed(() => {
+  const ts = publicStatus.value && publicStatus.value.LastActivity
+  if (!ts) return null
+  if (Date.now() - new Date(ts).getTime() < 60000) return { now: true }
+  return since(ts)
+})
+
+// 24 h chart of connected devices (inline SVG, 600 x 120 units)
+const chart = computed(() => {
+  const st = publicStatus.value
+  if (!st || !st.History || st.History.length < 2) return null
+  const pts = st.History.map((h) => ({ t: new Date(h.T).getTime(), c: h.C }))
+  pts.push({ t: new Date(st.UpdatedAt).getTime(), c: st.PeersConnected })
+  const t0 = pts[0].t, t1 = pts[pts.length - 1].t
+  const span = Math.max(1, t1 - t0)
+  const max = Math.max(1, st.PeakConnected)
+  const W = 600, H = 120, pad = 6
+  const xy = pts.map((p) => [((p.t - t0) / span) * W, H - pad - (p.c / max) * (H - 2 * pad)])
+  // step line: the count holds until the next sample
+  const line = xy.map((p, i) => i === 0
+    ? `M ${p[0].toFixed(1)} ${p[1].toFixed(1)}`
+    : `H ${p[0].toFixed(1)} V ${p[1].toFixed(1)}`).join(' ')
+  return {
+    line,
+    area: line + ` L ${W} ${H} L 0 ${H} Z`,
+    peakY: (pad).toFixed(1),
+    from: new Date(t0).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+    full: span >= 23 * 3600 * 1000,
+  }
+})
 const publicUpdated = computed(() => publicStatus.value ? new Date(publicStatus.value.UpdatedAt).toLocaleTimeString() : '')
 onUnmounted(() => { if (publicTimer) clearInterval(publicTimer) })
 
@@ -116,35 +152,82 @@ const peersTotal = computed(() => interfaces.All.reduce((n, i) => n + (i.TotalPe
   </div>
 
   <!-- Status: not signed in (needs the fork's /public/status endpoint) -->
-  <div v-if="!auth.IsAuthenticated && publicStatus" class="card mb-2">
-    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
-      <span>
-        <span class="aa-status-dot" :class="{ down: !publicStatus.ServiceUp }"></span>
-        {{ $t(publicStatus.ServiceUp ? 'home.aa.public-ok' : 'home.aa.public-down') }}
-      </span>
-      <span class="text-muted fw-normal small">{{ $t('home.aa.public-updated', { time: publicUpdated }) }}</span>
+  <template v-if="!auth.IsAuthenticated && publicStatus">
+    <div v-if="publicStatus.Announcement" class="alert alert-warning d-flex gap-2 align-items-start aa-announcement" role="status">
+      <i class="fa-solid fa-bullhorn mt-1"></i>
+      <span>{{ publicStatus.Announcement }}</span>
     </div>
-    <div class="card-body">
-      <div class="aa-stats">
-        <div class="aa-stat">
-          <div class="aa-stat-value" :class="publicStatus.ServiceUp ? 'green' : 'red'">{{ $t(publicStatus.ServiceUp ? 'home.aa.public-up' : 'home.aa.public-down-short') }}</div>
-          <div class="aa-stat-label">{{ $t('home.aa.public-service') }}</div>
+
+    <div class="card mb-2">
+      <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <span>
+          <span class="aa-status-dot" :class="{ down: !publicStatus.ServiceUp }"></span>
+          {{ $t(publicStatus.ServiceUp ? 'home.aa.public-ok' : 'home.aa.public-down') }}
+        </span>
+        <span class="text-muted fw-normal small">{{ $t('home.aa.public-updated', { time: publicUpdated }) }}</span>
+      </div>
+      <div class="card-body d-flex flex-column gap-3">
+        <div class="aa-stats">
+          <div class="aa-stat">
+            <div class="aa-stat-value" :class="publicStatus.ServiceUp ? 'green' : 'red'">{{ publicStatus.ServiceUp ? 'UP' : 'DOWN' }}</div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-service') }}</div>
+          </div>
+          <div class="aa-stat">
+            <div class="aa-stat-value">{{ publicStatus.InterfacesUp }} / {{ publicStatus.InterfacesTotal }}</div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-interfaces') }}</div>
+          </div>
+          <div class="aa-stat">
+            <div class="aa-stat-value" :class="{ green: publicStatus.PeersConnected > 0 }">{{ publicStatus.StatsEnabled ? publicStatus.PeersConnected : '–' }}</div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-connected') }}</div>
+          </div>
+          <div class="aa-stat">
+            <div class="aa-stat-value">{{ publicUptime.n }} {{ $t('home.aa.unit-' + publicUptime.unit) }}</div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-uptime') }}</div>
+          </div>
         </div>
-        <div class="aa-stat">
-          <div class="aa-stat-value">{{ publicStatus.InterfacesUp }} / {{ publicStatus.InterfacesTotal }}</div>
-          <div class="aa-stat-label">{{ $t('home.aa.public-interfaces') }}</div>
+
+        <div class="aa-stats">
+          <div class="aa-stat">
+            <div class="aa-stat-value aa-stat-traffic">
+              <span :title="$t('home.aa.public-to-devices')"><i class="fa-solid fa-arrow-down fa-xs"></i> {{ humanFileSize(publicStatus.BytesToDevices) }}</span>
+              <span :title="$t('home.aa.public-from-devices')"><i class="fa-solid fa-arrow-up fa-xs"></i> {{ humanFileSize(publicStatus.BytesFromDevice) }}</span>
+            </div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-traffic') }}</div>
+          </div>
+          <div class="aa-stat">
+            <div class="aa-stat-value aa-stat-mid">
+              <template v-if="!lastActivity">–</template>
+              <template v-else-if="lastActivity.now">{{ $t('home.aa.just-now') }}</template>
+              <template v-else>{{ $t('home.aa.ago', { n: lastActivity.n, unit: $t('home.aa.unit-' + lastActivity.unit) }) }}</template>
+            </div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-last-activity') }}</div>
+          </div>
+          <div class="aa-stat">
+            <div class="aa-stat-value aa-stat-mid" :class="{ green: latency !== null && latency < 80 }">{{ latency === null ? '–' : latency + ' ms' }}</div>
+            <div class="aa-stat-label">{{ $t('home.aa.public-latency') }}</div>
+          </div>
         </div>
-        <div class="aa-stat">
-          <div class="aa-stat-value" :class="{ green: publicStatus.PeersConnected > 0 }">{{ publicStatus.StatsEnabled ? publicStatus.PeersConnected : '–' }}</div>
-          <div class="aa-stat-label">{{ $t('home.aa.public-connected') }}</div>
-        </div>
-        <div class="aa-stat">
-          <div class="aa-stat-value">{{ publicUptime.n }} {{ $t('home.aa.unit-' + publicUptime.unit) }}</div>
-          <div class="aa-stat-label">{{ $t('home.aa.public-uptime') }}</div>
+
+        <div class="aa-chart">
+          <div class="aa-chart-head">
+            <span class="fw-semibold">{{ $t('home.aa.chart-title') }}</span>
+            <span class="text-muted small">{{ $t('home.aa.chart-peak', { n: publicStatus.PeakConnected }) }}</span>
+          </div>
+          <svg v-if="chart" viewBox="0 0 600 120" preserveAspectRatio="none" class="aa-chart-svg" role="img" :aria-label="$t('home.aa.chart-title')">
+            <line x1="0" :y1="chart.peakY" x2="600" :y2="chart.peakY" class="aa-chart-grid" />
+            <line x1="0" y1="119" x2="600" y2="119" class="aa-chart-grid" />
+            <path :d="chart.area" class="aa-chart-area" />
+            <path :d="chart.line" class="aa-chart-line" vector-effect="non-scaling-stroke" />
+          </svg>
+          <div v-else class="aa-chart-empty text-muted small">{{ $t('home.aa.chart-collecting') }}</div>
+          <div v-if="chart" class="aa-chart-axis text-muted small">
+            <span>{{ chart.full ? $t('home.aa.chart-24h-ago') : $t('home.aa.chart-since', { time: chart.from }) }}</span>
+            <span>{{ $t('home.aa.chart-now') }}</span>
+          </div>
         </div>
       </div>
     </div>
-  </div>
+  </template>
 
   <!-- Status: signed in -->
   <template v-if="auth.IsAuthenticated">
@@ -279,6 +362,16 @@ a.aa-stat-link:hover { background: var(--aa-hover); color: var(--aa-text); }
 .aa-stat-value { font-size: 28px; font-weight: 700; line-height: 1.2; }
 .aa-stat-value.green { color: var(--aa-green-dark); }
 .aa-stat-value.red { color: var(--aa-red); }
+.aa-stat-mid { font-size: 20px; padding: 4px 0 1px; }
+.aa-announcement { margin-bottom: 16px; font-weight: 500; white-space: pre-line; }
+.aa-chart { border: 1px solid var(--aa-border); border-radius: 10px; padding: 14px 16px 10px; background: var(--aa-card); }
+.aa-chart-head { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+.aa-chart-svg { width: 100%; height: 120px; display: block; overflow: visible; }
+.aa-chart-grid { stroke: var(--aa-border); stroke-width: 1; vector-effect: non-scaling-stroke; stroke-dasharray: 4 4; }
+.aa-chart-area { fill: color-mix(in srgb, var(--aa-green) 16%, transparent); }
+.aa-chart-line { fill: none; stroke: var(--aa-green); stroke-width: 2; stroke-linejoin: round; }
+.aa-chart-axis { display: flex; justify-content: space-between; margin-top: 6px; }
+.aa-chart-empty { height: 120px; display: grid; place-items: center; border: 1px dashed var(--aa-border); border-radius: 8px; }
 .aa-status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--aa-green); margin-right: 8px; vertical-align: 1px; box-shadow: 0 0 0 4px var(--aa-green-light); }
 .aa-status-dot.down { background: var(--aa-red); box-shadow: 0 0 0 4px var(--aa-red-light); }
 .aa-stat-traffic { font-size: 18px; display: flex; gap: 16px; flex-wrap: wrap; padding: 5px 0 2px; }
