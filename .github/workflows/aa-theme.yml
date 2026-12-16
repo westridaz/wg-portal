@@ -49,6 +49,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # A release made in the GitHub UI can show up a few seconds after its tag: wait for it.
+          for i in 1 2 3 4 5 6; do
+            gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 && break
+            sleep 10
+          done
           # A release made in the GitHub UI already exists: just attach the build to it.
           if gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${{ steps.pkg.outputs.name }}.tar.gz" \
