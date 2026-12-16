@@ -107,7 +107,22 @@
       "steps-headline": "How it works",
       "step-1": "Sign in with your {company} account.",
       "step-2": "Open My Profile and download your configuration, or show its QR code.",
-      "step-3": "Import it in the WireGuard app and switch the tunnel on."
+      "step-3": "Import it in the WireGuard app and switch the tunnel on.",
+      "public-ok": "All systems operational",
+      "public-down": "VPN service unavailable",
+      "public-updated": "Updated {time}",
+      "public-up": "Up",
+      "public-down-short": "Down",
+      "public-service": "VPN service",
+      "public-interfaces": "Interfaces online",
+      "public-connected": "Devices connected now",
+      "public-uptime": "Running since last restart",
+      "unit-minute": "minute",
+      "unit-minutes": "minutes",
+      "unit-hour": "hour",
+      "unit-hours": "hours",
+      "unit-day": "day",
+      "unit-days": "days"
     }
   },
   "interfaces": {

@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from "vue";
+import { computed, onMounted, onUnmounted, ref } from "vue";
 import { RouterLink } from "vue-router";
 import { authStore } from "@/stores/auth";
 import { profileStore } from "@/stores/profile";
@@ -18,8 +18,36 @@ const company = WGPORTAL_SITE_COMPANY_NAME
 const fleetConnected = ref(null)
 const loaded = ref(false)
 
+// --- public status (fork server only; hidden when the endpoint is missing) ---
+const publicStatus = ref(null)
+let publicTimer = null
+async function loadPublicStatus() {
+  try {
+    const res = await fetch(`${WGPORTAL_BACKEND_BASE_URL}/public/status`, { credentials: 'same-origin' })
+    publicStatus.value = res.ok ? await res.json() : null
+  } catch (e) {
+    publicStatus.value = null
+  }
+}
+function since(ts) {
+  const secs = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000)
+  const days = Math.floor(secs / 86400)
+  if (days >= 1) return { n: days, unit: days === 1 ? 'day' : 'days' }
+  const hours = Math.floor(secs / 3600)
+  if (hours >= 1) return { n: hours, unit: hours === 1 ? 'hour' : 'hours' }
+  const mins = Math.max(1, Math.floor(secs / 60))
+  return { n: mins, unit: mins === 1 ? 'minute' : 'minutes' }
+}
+const publicUptime = computed(() => publicStatus.value ? since(publicStatus.value.StartedAt) : null)
+const publicUpdated = computed(() => publicStatus.value ? new Date(publicStatus.value.UpdatedAt).toLocaleTimeString() : '')
+onUnmounted(() => { if (publicTimer) clearInterval(publicTimer) })
+
 onMounted(async () => {
-  if (!auth.IsAuthenticated) return
+  if (!auth.IsAuthenticated) {
+    await loadPublicStatus()
+    publicTimer = setInterval(loadPublicStatus, 30000)
+    return
+  }
   try {
     await profile.LoadPeers()
     await profile.LoadStats()
@@ -88,6 +116,37 @@ const peersTotal = computed(() => interfaces.All.reduce((n, i) => n + (i.TotalPe
     <RouterLink v-else :to="{ name: 'profile' }" class="btn btn-primary">
       <i class="fa-solid fa-download"></i> {{ $t('home.aa.my-configs') }}
     </RouterLink>
+  </div>
+
+  <!-- Status: not signed in (needs the fork's /public/status endpoint) -->
+  <div v-if="!auth.IsAuthenticated && publicStatus" class="card mb-2">
+    <div class="card-header d-flex justify-content-between align-items-center flex-wrap gap-2">
+      <span>
+        <span class="aa-status-dot" :class="{ down: !publicStatus.ServiceUp }"></span>
+        {{ $t(publicStatus.ServiceUp ? 'home.aa.public-ok' : 'home.aa.public-down') }}
+      </span>
+      <span class="text-muted fw-normal small">{{ $t('home.aa.public-updated', { time: publicUpdated }) }}</span>
+    </div>
+    <div class="card-body">
+      <div class="aa-stats">
+        <div class="aa-stat">
+          <div class="aa-stat-value" :class="publicStatus.ServiceUp ? 'green' : 'red'">{{ $t(publicStatus.ServiceUp ? 'home.aa.public-up' : 'home.aa.public-down-short') }}</div>
+          <div class="aa-stat-label">{{ $t('home.aa.public-service') }}</div>
+        </div>
+        <div class="aa-stat">
+          <div class="aa-stat-value">{{ publicStatus.InterfacesUp }} / {{ publicStatus.InterfacesTotal }}</div>
+          <div class="aa-stat-label">{{ $t('home.aa.public-interfaces') }}</div>
+        </div>
+        <div class="aa-stat">
+          <div class="aa-stat-value" :class="{ green: publicStatus.PeersConnected > 0 }">{{ publicStatus.StatsEnabled ? publicStatus.PeersConnected : '–' }}</div>
+          <div class="aa-stat-label">{{ $t('home.aa.public-connected') }}</div>
+        </div>
+        <div class="aa-stat">
+          <div class="aa-stat-value">{{ publicUptime.n }} {{ $t('home.aa.unit-' + publicUptime.unit) }}</div>
+          <div class="aa-stat-label">{{ $t('home.aa.public-uptime') }}</div>
+        </div>
+      </div>
+    </div>
   </div>
 
   <!-- Status: signed in -->
@@ -222,10 +281,14 @@ const peersTotal = computed(() => interfaces.All.reduce((n, i) => n + (i.TotalPe
 a.aa-stat-link:hover { background: var(--aa-hover); color: var(--aa-text); }
 .aa-stat-value { font-size: 28px; font-weight: 700; line-height: 1.2; }
 .aa-stat-value.green { color: var(--aa-green-dark); }
+.aa-stat-value.red { color: var(--aa-red); }
+.aa-status-dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--aa-green); margin-right: 8px; vertical-align: 1px; box-shadow: 0 0 0 4px var(--aa-green-light); }
+.aa-status-dot.down { background: var(--aa-red); box-shadow: 0 0 0 4px var(--aa-red-light); }
 .aa-stat-traffic { font-size: 18px; display: flex; gap: 16px; flex-wrap: wrap; padding: 5px 0 2px; }
 .aa-stat-label { color: var(--aa-muted); margin-top: 4px; }
 .aa-dot::before { content: ""; display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: currentColor; margin-right: 6px; vertical-align: 1px; }
 .badge.bg-secondary.aa-dot-plain { font-family: inherit; font-weight: 600; color: var(--aa-muted) !important; }
+@media (max-width: 600px) { .aa-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .aa-stat { padding: 14px; } .aa-stat-value { font-size: 22px; } }
 .aa-steps { margin: 0; padding-left: 1.2rem; display: flex; flex-direction: column; gap: 8px; }
 .card .table-responsive.border-0 { border: 0; border-radius: 0; box-shadow: none; margin: 0 !important; }
 </style>
