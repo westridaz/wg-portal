@@ -10,7 +10,8 @@ Two ways to install it:
   addition: a public status endpoint (`GET /api/v0/public/status`) that the home page shows to visitors who
   are not signed in. It shares totals only: service UP/DOWN (checks the real network interface), interfaces up,
   devices connected, time since restart, data through the VPN and connected devices over the last 24 hours
-  (sampled every 5 minutes, kept in memory, restarts with the service), and the newest handshake time.
+  (sampled every 5 minutes and saved to `public-status-history.json` next to your `config.yml`, so it survives
+  restarts and upgrades; override the path with `WG_PORTAL_STATUS_HISTORY_FILE`), and the newest handshake time.
   No names, IPs or users. Switch it off with the environment variable `WG_PORTAL_PUBLIC_STATUS=false`.
 
   **Announcement banner:** put text in `announcement.txt` next to your `config.yml` (or point

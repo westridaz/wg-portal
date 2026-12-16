@@ -43,6 +43,9 @@ jobs:
       - name: Vet
         run: go vet ./cmd/wg-portal/ ./internal/app/api/v0/handlers/
 
+      - name: Test public status
+        run: go test ./internal/app/api/v0/handlers/ -run 'PublicStatus|CounterDelta' -v
+
       - name: Build server binaries
         run: |
           version="${GITHUB_REF_NAME//\//-}"

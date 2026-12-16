@@ -8,9 +8,12 @@ package handlers
 //   WG_PORTAL_PUBLIC_STATUS=false        turn the endpoint off (it then answers 404)
 //   WG_PORTAL_ANNOUNCEMENT_FILE=<path>   announcement text file; default: announcement.txt next to the
 //                                        config file. Edit it any time; empty or missing = no banner.
+//   WG_PORTAL_STATUS_HISTORY_FILE=<path> where the 24 h history is saved so it survives restarts;
+//                                        default: public-status-history.json next to the config file.
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net"
@@ -87,6 +90,7 @@ type PublicStatusEndpoint struct {
 	enabled          bool
 	started          time.Time
 	announcementFile string
+	historyFile      string
 
 	mu       sync.Mutex
 	cached   *PublicStatus
@@ -105,20 +109,21 @@ func NewPublicStatusEndpoint(cfg *config.Config, repo PublicStatusRepository) *P
 		repo:             repo,
 		enabled:          enabled,
 		started:          time.Now(),
-		announcementFile: announcementPath(),
+		announcementFile: sideFile("WG_PORTAL_ANNOUNCEMENT_FILE", "announcement.txt"),
+		historyFile:      sideFile("WG_PORTAL_STATUS_HISTORY_FILE", "public-status-history.json"),
 	}
 
 	if enabled {
+		e.loadHistory()
 		go e.sampler()
 	}
 
 	return e
 }
 
-// announcementPath: explicit env var, else announcement.txt next to the config file
-// (same lookup as config.GetConfig).
-func announcementPath() string {
-	if p := strings.TrimSpace(os.Getenv("WG_PORTAL_ANNOUNCEMENT_FILE")); p != "" {
+// sideFile: explicit env var, else <name> next to the config file (same lookup as config.GetConfig).
+func sideFile(envVar, name string) string {
+	if p := strings.TrimSpace(os.Getenv(envVar)); p != "" {
 		return p
 	}
 	cfgFile := "config/config.yaml"
@@ -127,7 +132,78 @@ func announcementPath() string {
 	} else if _, err := os.Stat(cfgFile); os.IsNotExist(err) {
 		cfgFile = "config/config.yml"
 	}
-	return filepath.Join(filepath.Dir(cfgFile), "announcement.txt")
+	return filepath.Join(filepath.Dir(cfgFile), name)
+}
+
+// ---- history persistence ----
+
+type savedSample struct {
+	At        time.Time `json:"at"`
+	Connected int       `json:"c"`
+	Rx        uint64    `json:"rx"`
+	Tx        uint64    `json:"tx"`
+}
+
+type savedHistory struct {
+	Version  int                  `json:"version"`
+	Samples  []savedSample        `json:"samples"`
+	Counters map[string][2]uint64 `json:"counters"` // per peer: received, transmitted at the newest sample
+}
+
+// loadHistory restores the last 24 h from disk, so a restart or upgrade keeps the chart and traffic totals.
+func (e *PublicStatusEndpoint) loadHistory() {
+	data, err := os.ReadFile(e.historyFile)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			slog.Warn("cannot read public status history", "file", e.historyFile, "error", err)
+		}
+		return
+	}
+	var h savedHistory
+	if err := json.Unmarshal(data, &h); err != nil {
+		slog.Warn("ignoring unreadable public status history", "file", e.historyFile, "error", err)
+		return
+	}
+
+	now := time.Now()
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	for _, s := range h.Samples {
+		if now.Sub(s.At) <= publicHistoryWindow && !s.At.After(now) {
+			e.samples = append(e.samples, publicSample{at: s.At, connected: s.Connected, rx: s.Rx, tx: s.Tx})
+		}
+	}
+	if len(h.Counters) > 0 && len(e.samples) > 0 {
+		e.counters = make(map[domain.PeerIdentifier][2]uint64, len(h.Counters))
+		for id, c := range h.Counters {
+			e.counters[domain.PeerIdentifier(id)] = c
+		}
+	}
+	slog.Info("restored public status history", "samples", len(e.samples), "file", e.historyFile)
+}
+
+// saveHistory writes the history atomically (temp file + rename). Call with e.mu held.
+func (e *PublicStatusEndpoint) saveHistory() {
+	h := savedHistory{Version: 1, Samples: make([]savedSample, 0, len(e.samples)), Counters: map[string][2]uint64{}}
+	for _, s := range e.samples {
+		h.Samples = append(h.Samples, savedSample{At: s.at, Connected: s.connected, Rx: s.rx, Tx: s.tx})
+	}
+	for id, c := range e.counters {
+		h.Counters[string(id)] = c
+	}
+	data, err := json.Marshal(h)
+	if err != nil {
+		return
+	}
+	tmp := e.historyFile + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o600); err != nil {
+		slog.Warn("cannot save public status history", "file", e.historyFile, "error", err)
+		return
+	}
+	if err := os.Rename(tmp, e.historyFile); err != nil {
+		slog.Warn("cannot save public status history", "file", e.historyFile, "error", err)
+		_ = os.Remove(tmp)
+	}
 }
 
 func (e *PublicStatusEndpoint) GetName() string {
@@ -212,6 +288,7 @@ func (e *PublicStatusEndpoint) takeSample() {
 		cut++
 	}
 	e.samples = e.samples[cut:]
+	e.saveHistory()
 }
 
 // counterDelta handles WireGuard counters that restart from zero (interface or peer reset).
